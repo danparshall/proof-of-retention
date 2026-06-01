@@ -34,7 +34,7 @@ It is an **accountability primitive, not an enforcement one.** It does not preve
 
 ## License
 
-TBD — to be chosen before the first public push.
+Apache-2.0 (see [`LICENSE`](./LICENSE)). Chosen for its explicit patent grant — important for a protocol intended for adoption as a standard — and its neutral, institution-friendly reputation.
 
 ## Scope
 
