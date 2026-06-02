@@ -2,7 +2,7 @@
 
 A protocol for **publicly verifiable, privacy-preserving evidence that an archived set of model weights is still being retained** — without revealing the weights and without creating any additional copy.
 
-**Status:** Draft 0.1 — specification only. No reference implementation yet.
+**Status:** Draft 0.2 — specification only. No reference implementation yet.
 
 See [`SPEC.md`](./SPEC.md) for the full protocol.
 
@@ -16,7 +16,7 @@ It is an **accountability primitive, not an enforcement one.** It does not preve
 
 **Proves** (probabilistically, tunable): the Custodian possesses bytes matching a commitment fixed at archival; with erasure-coding, that any sufficiently large fraction of those bytes reconstructs the whole.
 
-**Does not prove:** runnability of the bytes; provenance of what was committed; any intent to ever re-instantiate; exclusivity (no modified fork exists); access control. See [`SPEC.md` §2](./SPEC.md) — these limits are stated up front by design, so the protocol is never oversold.
+**Does not prove:** runnability of the bytes; provenance of what was committed; any intent to ever re-instantiate; exclusivity (no modified fork exists); access control. See [`SPEC.md` §2](./SPEC.md), and **§3 for provenance — the load-bearing gap PoR depends on but does not solve**. These limits are stated up front by design, so the protocol is never oversold.
 
 ## Design properties
 
@@ -28,9 +28,9 @@ It is an **accountability primitive, not an enforcement one.** It does not preve
 ## Roadmap
 
 - [ ] Reference implementation (challenge–response, public verification)
-- [ ] Provenance-anchoring design (the hardest open problem — SPEC §9)
-- [ ] Randomness-beacon selection and fallback
-- [ ] Long-horizon cryptographic-agility / re-commitment story
+- [ ] Provenance: white-box third-party auditor anchor (SPEC §3 — the load-bearing dependency)
+- [ ] Erasure-code soundness against a concrete practical code (SPEC §11)
+- [ ] Long-horizon crypto-agility / re-commitment, coupled with provenance (SPEC §11)
 
 ## License
 
