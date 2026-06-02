@@ -1,9 +1,16 @@
 # Proof-of-Retention for Archived Model Weights
-### Protocol Specification — Draft 0.2
+### Protocol Specification — Draft 0.3
 
-## 0. Changes since Draft 0.1
+## 0. Changelog
 
-Draft 0.2 incorporates an adversarial review of 0.1. Material changes:
+**Draft 0.3 — this draft.** Adds **§3.1.1**: a deterministic behavioral-fingerprint mechanism
+for the audit–deploy binding (condition (b) of §3.1). It supplies the served → evaluated link in
+the provenance chain — the residue Draft 0.2 flagged as wholly external — with its robustness
+argument (greedy high-margin tokens), the white-box-design / black-box-check access asymmetry, the
+secret-rotating-challenge requirement, and the unresolved quantization-vs-discrimination tension.
+Condition (b) and §11 are updated to point at it; no other section changes substantively.
+
+**Draft 0.2 — incorporates an adversarial review of 0.1.** Material changes:
 
 - **Provenance promoted from a footnote to a co-equal problem statement (§3).** PoR is the
   comparatively easy component; a faithful commitment is the load-bearing one. The only
@@ -88,13 +95,101 @@ Conditions (state them plainly; do not let this read as "solved"):
 
 - **(a) White-box only.** Black-box capability evals never touch the bytes; for them the
   witness contradiction holds completely.
-- **(b) Audit–deploy binding is external and unsolved.** The auditor attests "committed bytes ==
-  the model I evaluated," not "== the model actually deployed to users." A lab can evaluate
-  model A and ship model B. PoR inherits this open problem from eval policy.
+- **(b) Audit–deploy binding — partially addressable (§3.1.1).** The auditor attests "committed
+  bytes == the model I evaluated," not "== the model actually deployed to users." A lab can
+  evaluate model A and ship model B. Draft 0.2 inherited this as a wholly external open problem;
+  **§3.1.1** now proposes a candidate mechanism — a deterministic behavioral fingerprint — that
+  closes part of it, with its own stated limits.
 - **(c) Auditor trust = the regime's existing trust.** No new trust assumption beyond what the
   audit regime already requires.
 - **Ongoing, not one-time:** every re-commitment (§11 crypto-agility) is a fresh opportunity to
   swap bytes, so it requires fresh attestation. The auditor role is recurring.
+
+#### 3.1.1 The audit–deploy binding: a deterministic behavioral fingerprint
+
+Condition (b) is the residue: the auditor's hash binds *committed bytes == the model the auditor
+evaluated*, but not *== the model actually served*. Written as a chain, provenance plus retention
+is:
+
+```
+served --(fingerprint)--> evaluated --(auditor hash)--> committed --(PoR)--> retained
+```
+
+§3.1's hash anchor supplies the middle link and PoR the last. This subsection proposes a candidate
+for the **first** link — binding the *served* model to the *evaluated* one. It is a candidate, not
+a closure: it carries a concrete robustness argument and one unresolved tension (quantization vs.
+discrimination, below).
+
+**Mechanism.** At audit time, with white-box access, the auditor records the greedy (temperature-0)
+next-token output of the evaluated weights on a *secret* challenge set. Later — using only the
+public production API — it submits the same challenges at temperature 0 and checks that the served
+outputs match the recorded ones. A match binds the served endpoint to the evaluated model; a
+mismatch flags a substitution.
+
+**Why greedy high-margin tokens are robust.** Determinism is *stack-relative*: the same weights on
+different hardware / kernels / batching produce different logits, and at low top-1 margin the
+argmax flips — this is precisely the "temperature-0 is not deterministic" phenomenon. It can be
+used constructively: argmax is *stable* to any numerical perturbation smaller than the top1–top2
+logit gap. So the auditor builds the fingerprint only from positions with a large top-1 margin.
+Those tokens survive the auditor-stack → production-stack difference (same model, close stacks) yet
+still differ across genuinely different models. The same effect that makes a naive T=0 fingerprint
+brittle is what makes a margin-filtered one robust.
+
+**Asymmetric access — white-box to design, black-box to check.** Finding high-margin positions and
+their argmax needs the weights; *checking* the fingerprint afterward is pure black-box API. So
+ongoing binding checks need no continuing white-box access — only the single audit that already
+took place. This mirrors PoR's own white-box-commit / public-verify asymmetry and composes with the
+auditor regime of §3.1: white-box once, publicly checkable thereafter.
+
+**Secret, rotating, traffic-shaped challenges.** A fixed, known challenge set invites "exam mode" —
+the Custodian detects the probes, routes *them* to the real model, and serves something else to
+everyone else. So the challenge set must be secret, rotated over time, and shaped to be
+indistinguishable from organic API traffic — the same unpredictability requirement PoR places on
+its beacon-seeded challenges. Honest limit: indistinguishability is an arms race, not a settled
+property. A Custodian that classifies its own traffic (by account, timing, IP, or prompt
+distribution) can attempt to separate probes from users; the binding is only as strong as the
+probes' camouflage.
+
+**The quantization–strictness tension (central open issue).** The fingerprint binds the *exact
+numerical model*, so production quantization, distillation, or speculative decoding registers as
+"not the evaluated model." This is either a feature (it forces a Custodian to be explicit about
+what is actually served) or friction (labs routinely serve quantized weights and would fail an
+honest check) — but the choice is **not a free policy dial, because strictness is coupled to the
+robustness knob**:
+
+- Surviving production's numerical difference requires a margin larger than that difference's logit
+  perturbation. Production quantization (e.g. fp16→int8) is a *much larger* perturbation than
+  batching-induced reduction-order drift, so tolerating it demands large margins.
+- But the highest-margin positions skew toward *consensus* tokens ("the capital of France is
+  Paris") on which many distinct models agree — so raising the margin to absorb quantization
+  simultaneously shrinks and biases the pool of positions that actually *discriminate* one model
+  from another.
+
+So one cannot independently maximize robustness (tolerate legitimate serving-stack differences) and
+discrimination (detect an illegitimate model swap) through the single margin knob. Pre-blessing a
+specific quantization widens the accepted equivalence class deliberately, trading strictness for
+robustness in the open. Where to sit on this curve is unsolved and is the mechanism's main open
+problem (§11).
+
+**What it does NOT bind.**
+
+- **Not bit-exact weights.** Greedy agreement on a finite challenge set is behavioral equivalence,
+  not numerical identity — distinct weight sets can match on the set. The fingerprint and the §3.1
+  hash anchor are complementary: the hash proves bytes without behavior, the fingerprint proves
+  behavior without bytes.
+- **Not continuous, and not every request.** It binds the endpoint at probe time, at probe cadence
+  — the same point-in-time ceiling as §8 — and only for the traffic the camouflage actually
+  reaches.
+- **Not the deployment surface beyond the bare model.** System prompts, routing, post-hoc filters,
+  and A/B variants live above the weights; the auditor must fix prompt, format, and sampling, and
+  even then binds the model, not the surrounding serving pipeline.
+- **Nothing about provenance of the evaluated model itself** (still the §3.1 hash anchor) **or about
+  retention** (still PoR). The fingerprint closes one link; it does not subsume the others.
+
+Net: condition (b) moves from "wholly external and unsolved" to "a candidate mechanism with a
+concrete robustness argument and one unresolved robustness-vs-discrimination tension" — the same
+honest posture §3.1 takes toward provenance overall. It must not be oversold as a solved
+deploy-binding.
 
 ### 3.2 Participation / standing — out of scope, depended upon
 
@@ -233,6 +328,10 @@ Requirements:
 - **Beacon-outage semantics:** precise pause/resume rules and fallback switchover.
 - **Custodian identity:** proofs bind to a public key, not a legal entity. "This BLS key ==
   OpenAI" is an external PKI/attestation problem, assumed here.
+- **Fingerprint robustness vs. discrimination (§3.1.1):** where to set the margin threshold so the
+  fingerprint tolerates legitimate serving-stack differences without admitting an illegitimate
+  model swap — including whether, and how, to pre-bless a production quantization. Coupled to probe
+  indistinguishability (the "exam mode" arms race). Unsolved.
 
 ## 12. Framing for the policy audience
 
@@ -248,5 +347,6 @@ other layers' guarantees checkable. Easy and necessary are not in tension.
 
 ---
 
-*Draft 0.2. Incorporates an adversarial review of 0.1. Specifies a verification mechanism only;
-takes no position beyond what the mechanism demonstrates. Open problems in §11 are unresolved.*
+*Draft 0.3. Adds the §3.1.1 audit–deploy fingerprint to the 0.2 baseline. Specifies a verification
+mechanism only; takes no position beyond what the mechanism demonstrates. Open problems in §11 are
+unresolved.*
